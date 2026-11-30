@@ -1,0 +1,58 @@
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: connect-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: connect_db
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: root
+
+    ports:
+      - "5434:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U root -d connect_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: connect-pgadmin
+    restart: unless-stopped
+
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@connect.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+
+    ports:
+      - "8081:80"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: socialsphere-sonarqube
+    restart: unless-stopped
+
+    ports:
+      - "9000:9000"
+
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+
+volumes:
+  postgres_data:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
