@@ -22,3 +22,7 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     expiration: 86400000 #24 hrs token validation (in millisec)
+
+logging:
+  level:
+    org.springframework.security: DEBUG
