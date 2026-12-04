@@ -3,17 +3,24 @@ package com.socialsphere.users.service;
 import com.socialsphere.auth.entity.User;
 import com.socialsphere.auth.repository.UserRepo;
 import com.socialsphere.users.dto.UserProfileResponse;
+import com.socialsphere.users.entity.UserFollow;
+import com.socialsphere.users.repository.UserFollowRepo;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 @Service
 public class UserServiceImpl implements UserService {
 
     private final UserRepo userRepo;
+    private final UserFollowRepo userFollowRepo;
 
-    public UserServiceImpl(UserRepo userRepo) {
+    public UserServiceImpl(UserRepo userRepo, UserFollowRepo userFollowRepo)
+    {
         this.userRepo = userRepo;
+        this.userFollowRepo = userFollowRepo;
     }
 
     @Override
@@ -32,5 +39,40 @@ public class UserServiceImpl implements UserService {
                 user.getRole().name(),
                 user.getCreatedAt()
         );
+    }
+
+    @Override
+    @Transactional
+    public void followUser(String currentUserEmail, UUID targetUserId) {
+
+        // Find the currently authenticated user.
+        User follower = userRepo.findByEmail(currentUserEmail)
+                .filter(User::isEnabled)
+                .orElseThrow(() ->
+                        new UsernameNotFoundException("Current user not found"));
+
+        // Find the target user.
+        User following = userRepo.findById(targetUserId)
+                .filter(User::isEnabled)
+                .orElseThrow(() ->
+                        new UsernameNotFoundException("Target user not found"));
+
+        // Prevent users from following themselves.
+        if (follower.getId().equals(following.getId())) {
+            throw new IllegalArgumentException("You cannot follow yourself");
+        }
+
+        // Prevent duplicate follow relationships.
+        if (userFollowRepo.existsByFollower_IdAndFollowing_Id(
+                follower.getId(), following.getId())) {
+            throw new IllegalStateException("Already following this user");
+        }
+
+        // Create and save the follow relationship.
+        UserFollow userFollow = new UserFollow();
+        userFollow.setFollower(follower);
+        userFollow.setFollowing(following);
+
+        userFollowRepo.save(userFollow);
     }
 }
