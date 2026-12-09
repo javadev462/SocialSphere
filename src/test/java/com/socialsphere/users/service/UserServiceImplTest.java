@@ -71,7 +71,6 @@ class UserServiceImplTest {
                 followerId, followingId))
                 .thenReturn(false);
 
-        // Act & Assert: Follow operation should complete successfully.
         // Act: Execute the follow operation.
         userService.followUser(currentUserEmail, followingId);
         // Verify that the follow relationship is saved exactly once.
@@ -110,8 +109,8 @@ class UserServiceImplTest {
         // Verify the exception message.
         assertEquals("Current user not found", exception.getMessage());
 
-        // Ensure no follow relationship is created.
-        verify(userFollowRepo, never()).save(any(UserFollow.class));
+        // Follow repository should not be accessed when current user is missing.
+        verifyNoInteractions(userFollowRepo);
     }
 
     @Test
@@ -139,8 +138,8 @@ class UserServiceImplTest {
 
         assertEquals("Target user not found", exception.getMessage());
 
-        // Ensure no follow relationship is saved.
-        verify(userFollowRepo, never()).save(any(UserFollow.class));
+        // Follow repository should not be accessed when target user is missing.
+        verifyNoInteractions(userFollowRepo);
     }
 
     @Test
@@ -176,7 +175,7 @@ class UserServiceImplTest {
         // No follow repository operation should happen.
         verifyNoInteractions(userFollowRepo);
     }
-    //Duplicate follow test
+    // Verifies that duplicate follow requests are rejected.
     @Test
     void shouldThrowExceptionWhenUserAlreadyFollowingTarget() {
 
@@ -265,9 +264,6 @@ class UserServiceImplTest {
         User following = mock(User.class);
         when(following.isEnabled()).thenReturn(false);
 
-        // Target user is disabled.
-        when(following.isEnabled()).thenReturn(false);
-
         // Mock the existing current user using the reusable helper.
         mockCurrentUser(email, follower);
 
@@ -278,6 +274,226 @@ class UserServiceImplTest {
         UsernameNotFoundException exception = assertThrows(
                 UsernameNotFoundException.class,
                 () -> userService.followUser(email, targetUserId)
+        );
+
+        // Verify exception message.
+        assertEquals("Target user not found", exception.getMessage());
+
+        // Follow repository should not be accessed.
+        verifyNoInteractions(userFollowRepo);
+    }
+
+    /* --Unfollow user Test Cases-- */
+
+    @Test
+    void shouldUnfollowUserSuccessfully() {
+
+        // Arrange: Prepare current user and target user.
+        String email = "ronak@example.com";
+        UUID followerId = UUID.randomUUID();
+        UUID followingId = UUID.randomUUID();
+
+        // Create enabled mock users.
+        User follower = mockEnabledUser();
+        User following = mockEnabledUser();
+
+        // Configure unique user IDs.
+        when(follower.getId()).thenReturn(followerId);
+        when(following.getId()).thenReturn(followingId);
+
+        // Mock existing current and target users.
+        mockCurrentUser(email, follower);
+        mockTargetUser(followingId, following);
+
+        // Mock an existing follow relationship.
+        when(userFollowRepo.existsByFollower_IdAndFollowing_Id(
+                followerId, followingId))
+                .thenReturn(true);
+
+        // Act: Execute the unfollow operation.
+        userService.unfollowUser(email, followingId);
+
+        // Assert: Verify the relationship is deleted exactly once.
+        verify(userFollowRepo, times(1))
+                .deleteByFollower_IdAndFollowing_Id(followerId, followingId);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenCurrentUserNotFoundDuringUnfollow() {
+
+        // Arrange: Prepare an unknown current user.
+        String email = "unknown@example.com";
+        UUID targetUserId = UUID.randomUUID();
+
+        // Mock repository to return an empty result.
+        when(userRepo.findByEmail(email))
+                .thenReturn(Optional.empty());
+
+        // Act & Assert: Verify the expected exception.
+        UsernameNotFoundException exception = assertThrows(
+                UsernameNotFoundException.class,
+                () -> userService.unfollowUser(email, targetUserId)
+        );
+
+        // Verify exception message.
+        assertEquals("Current user not found", exception.getMessage());
+
+        // Follow repository should not be accessed.
+        verifyNoInteractions(userFollowRepo);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenTargetUserNotFoundDuringUnfollow() {
+
+        // Arrange: Prepare an existing current user and a missing target user.
+        String email = "ronak@example.com";
+        UUID targetUserId = UUID.randomUUID();
+
+        // Create an enabled current user.
+        User follower = mockEnabledUser();
+
+        // Mock the existing current user.
+        mockCurrentUser(email, follower);
+
+        // Target user does not exist.
+        when(userRepo.findById(targetUserId))
+                .thenReturn(Optional.empty());
+
+        // Act & Assert: Verify the expected exception.
+        UsernameNotFoundException exception = assertThrows(
+                UsernameNotFoundException.class,
+                () -> userService.unfollowUser(email, targetUserId)
+        );
+
+        // Verify exception message.
+        assertEquals("Target user not found", exception.getMessage());
+
+        // Follow repository should not be accessed.
+        verifyNoInteractions(userFollowRepo);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenUserTriesToUnfollowHimself() {
+
+        // Arrange: Prepare the current user.
+        String email = "ronak@example.com";
+        UUID userId = UUID.randomUUID();
+
+        // Create enabled mock users.
+        User follower = mockEnabledUser();
+        User following = mockEnabledUser();
+
+        // Both objects represent the same user.
+        when(follower.getId()).thenReturn(userId);
+        when(following.getId()).thenReturn(userId);
+
+        // Mock current and target user.
+        mockCurrentUser(email, follower);
+        mockTargetUser(userId, following);
+
+        // Act & Assert: Verify self-unfollow exception.
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> userService.unfollowUser(email, userId)
+        );
+
+        // Verify exception message.
+        assertEquals("You cannot unfollow yourself", exception.getMessage());
+
+        // Follow repository should not be accessed.
+        verifyNoInteractions(userFollowRepo);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenUserIsNotFollowingTarget() {
+
+        // Arrange: Prepare current user and target user.
+        String email = "ronak@example.com";
+        UUID followerId = UUID.randomUUID();
+        UUID followingId = UUID.randomUUID();
+
+        // Create enabled mock users.
+        User follower = mockEnabledUser();
+        User following = mockEnabledUser();
+
+        // Configure unique user IDs.
+        when(follower.getId()).thenReturn(followerId);
+        when(following.getId()).thenReturn(followingId);
+
+        // Mock current and target users.
+        mockCurrentUser(email, follower);
+        mockTargetUser(followingId, following);
+
+        // No existing follow relationship is present.
+        when(userFollowRepo.existsByFollower_IdAndFollowing_Id(
+                followerId, followingId))
+                .thenReturn(false);
+
+        // Act & Assert: Verify the expected exception.
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> userService.unfollowUser(email, followingId)
+        );
+
+        // Verify exception message.
+        assertEquals("You are not following this user", exception.getMessage());
+
+        // Verify relationship deletion never happens.
+        verify(userFollowRepo, never())
+                .deleteByFollower_IdAndFollowing_Id(followerId, followingId);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenCurrentUserIsDisabledDuringUnfollow() {
+
+        // Arrange: Prepare a disabled current user.
+        String email = "ronak@example.com";
+        User follower = mock(User.class);
+
+        // Current user account is disabled.
+        when(follower.isEnabled()).thenReturn(false);
+
+        // Mock the existing current user.
+        mockCurrentUser(email, follower);
+
+        // Act & Assert: Verify the expected exception.
+        UsernameNotFoundException exception = assertThrows(
+                UsernameNotFoundException.class,
+                () -> userService.unfollowUser(email, UUID.randomUUID())
+        );
+
+        // Verify exception message.
+        assertEquals("Current user not found", exception.getMessage());
+
+        // Target user lookup should never happen.
+        verify(userRepo, never()).findById(any(UUID.class));
+
+        // Follow repository should not be accessed.
+        verifyNoInteractions(userFollowRepo);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenTargetUserIsDisabledDuringUnfollow() {
+
+        // Arrange: Prepare current user and disabled target user.
+        String email = "ronak@example.com";
+        UUID targetUserId = UUID.randomUUID();
+
+        // Create an enabled current user.
+        User follower = mockEnabledUser();
+
+        // Create a disabled target user.
+        User following = mock(User.class);
+        when(following.isEnabled()).thenReturn(false);
+
+        // Mock current and target users.
+        mockCurrentUser(email, follower);
+        mockTargetUser(targetUserId, following);
+
+        // Act & Assert: Verify the expected exception.
+        UsernameNotFoundException exception = assertThrows(
+                UsernameNotFoundException.class,
+                () -> userService.unfollowUser(email, targetUserId)
         );
 
         // Verify exception message.
